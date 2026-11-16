@@ -92,16 +92,24 @@ camera afterwards keeps the camera's own database tidy.
 
 ## Install
 
-### Homebrew
+### Download
 
-```bash
-brew install --cask dylan-dingjan/tap/backer
-```
+1. Download the latest `Backer.zip` from [Releases](https://github.com/dylan-dingjan/backer/releases).
+2. Unzip it and move **Backer.app** to `/Applications`.
+3. Open Backer. The first time, macOS may say it can't verify the developer, because Backer
+   isn't notarized by Apple yet. Go to **System Settings → Privacy & Security**, scroll down and
+   click **Open Anyway**. Or run this once in Terminal:
 
-### Manual
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Backer.app
+   ```
 
-Download the latest `Backer.zip` from [Releases](https://github.com/dylan-dingjan/backer/releases),
-unzip it and move **Backer.app** to `/Applications`.
+Backer adds itself to your login items on first launch, so it's always waiting in the menu bar.
+You can turn that off in Settings.
+
+### Build it yourself
+
+See [Build from source](#build-from-source) below.
 
 ## Build from source
 
