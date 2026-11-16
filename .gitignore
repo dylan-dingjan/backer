@@ -1,0 +1,14 @@
+# Brand source files (kept outside the repository)
+/branding/
+
+# macOS
+.DS_Store
+
+# Build output
+/.build/
+/build/
+/dist/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+DerivedData/
+.swiftpm/
