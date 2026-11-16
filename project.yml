@@ -24,6 +24,8 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleName: Backer
+        CFBundleDevelopmentRegion: nl
+        CFBundleLocalizations: [nl]
         CFBundleDisplayName: Backer
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)

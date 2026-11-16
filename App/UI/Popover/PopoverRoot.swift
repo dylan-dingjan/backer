@@ -56,7 +56,7 @@ struct CompactView: View {
                 PendingVolumeView(model: model, volume: volume)
             }
             if let msg = model.statusMessage {
-                Text(msg).font(.system(size: 11.5)).foregroundStyle(Theme.caution)
+                Text(msg).font(.system(size: 11.5)).foregroundStyle(Theme.caution).fixedSize(horizontal: false, vertical: true)
             }
 
             if let card = model.activeCard {
@@ -94,13 +94,13 @@ struct CompactView: View {
             case .scanning, .none:
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Kaart scannen…").font(.system(size: 12)).foregroundStyle(Theme.muted)
+                    Text("Kaart scannen…").font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             case .failed(let msg):
-                Text("Scannen mislukt: \(msg)").font(.system(size: 12)).foregroundStyle(Theme.fault)
+                Text("Scannen mislukt: \(msg)").font(.system(size: 12)).foregroundStyle(Theme.fault).fixedSize(horizontal: false, vertical: true)
             case .done(let scan, let camera):
                 if scan.isEmpty {
-                    Text("Geen foto's of video's gevonden.").font(.system(size: 12)).foregroundStyle(Theme.muted)
+                    Text("Geen foto's of video's gevonden.").font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 } else {
                     ScanSummary(scan: scan, camera: camera)
                 }
@@ -143,7 +143,7 @@ struct CompactView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Geen SSD herkend").font(BrandFont.display(14, .bold))
                         Text("Sluit je SSD aan, of voeg er een toe in Instellingen.")
-                            .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                            .font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -196,7 +196,7 @@ struct CompactView: View {
             Text(model.drives.isEmpty
                  ? "Voeg eerst je SSD toe in Instellingen."
                  : "\(model.drives.first?.drive?.name ?? "Je SSD") staat klaar.")
-                .font(.system(size: 12)).foregroundStyle(Theme.muted)
+                .font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -230,12 +230,18 @@ struct ScanSummary: View {
             }
             if let artist = camera.artists.first { MetaRow(symbol: "person", text: artist) }
             if let copyright = camera.copyrights.first { MetaRow(symbol: "c.circle", text: copyright) }
-            if let range = Format.dateRange(scan.dateRange) { MetaRow(symbol: "calendar", text: range) }
+            if let range = Format.dateRange(captureRange) { MetaRow(symbol: "calendar", text: range) }
             ForEach(scan.locations, id: \.self) { loc in
                 MetaRow(symbol: loc.kind == .video ? "film" : "photo",
                         text: "\(loc.commonParent.isEmpty ? "/" : loc.commonParent)\(loc.folderCount > 1 ? " · \(loc.folderCount) mappen" : "")")
             }
         }
+    }
+
+    /// EXIF capture dates when available, file dates otherwise.
+    private var captureRange: ClosedRange<Date>? {
+        if let a = camera.firstCapture, let b = camera.lastCapture { return a...b }
+        return scan.dateRange
     }
 
     private func stat(_ value: String, _ label: String) -> some View {
@@ -260,7 +266,7 @@ struct PendingVolumeView: View {
                 Label("Nieuwe kaart: \(volume.info.name)", systemImage: "sdcard")
                     .font(BrandFont.display(14, .bold))
                 Text("\(Format.bytes(volume.info.capacity)) · \(volume.info.format). Geef hem een naam zodat Backer hem herkent.")
-                    .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                    .font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     TextField("Naam, bijv. A7IV-01", text: $name).textFieldStyle(.roundedBorder)
                     Button("Onthoud") { model.rememberCard(volume, name: name) }
@@ -270,7 +276,7 @@ struct PendingVolumeView: View {
                 Label("Is dit \"\(card.name)\"?", systemImage: "sdcard")
                     .font(BrandFont.display(14, .bold))
                 Text("Deze kaart lijkt in de camera geformatteerd. Daarbij is het Backer-label verdwenen.")
-                    .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                    .font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Ja, koppel opnieuw") { model.relabelCard(volume, as: card) }.buttonStyle(BrandButtonStyle())
                     Button("Nee, nieuwe kaart") { model.rememberCard(volume, name: volume.info.name) }
@@ -279,7 +285,7 @@ struct PendingVolumeView: View {
             case .formattedDrive(let drive):
                 Label("Is dit SSD \"\(drive.name)\"?", systemImage: "externaldrive")
                     .font(BrandFont.display(14, .bold))
-                Text("Het Backer-label ontbreekt op deze schijf.").font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                Text("Het Backer-label ontbreekt op deze schijf.").font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 Button("Ja, koppel opnieuw") { model.relabelDrive(volume, as: drive) }.buttonStyle(BrandButtonStyle())
             default:
                 EmptyView()
@@ -304,7 +310,7 @@ struct ResumeBanner: View {
             Text(ready
                  ? "\(job.verifiedCount) / \(job.totalFiles) geverifieerd. Kaart en SSD zijn aangesloten."
                  : "Wacht op kaart \"\(job.cardName)\" en SSD \"\(job.driveName)\".")
-                .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                .font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Hervatten") { model.resume(job) }
                     .buttonStyle(BrandButtonStyle()).disabled(!ready || model.session != nil)

@@ -12,6 +12,17 @@ public struct CopyProgress: Sendable {
     public var currentFile: String
     public var bytesPerSecond: Double
     public var secondsRemaining: Double?
+
+    public init(phase: Phase, filesDone: Int, filesTotal: Int, fraction: Double, currentFile: String,
+                bytesPerSecond: Double, secondsRemaining: Double?) {
+        self.phase = phase
+        self.filesDone = filesDone
+        self.filesTotal = filesTotal
+        self.fraction = fraction
+        self.currentFile = currentFile
+        self.bytesPerSecond = bytesPerSecond
+        self.secondsRemaining = secondsRemaining
+    }
 }
 
 /// Copies a job's files, hashing on the way, then reads every copy back to verify it.
@@ -33,11 +44,22 @@ public final class CopyEngine: @unchecked Sendable {
     struct Cancelled: Error {}
     struct VolumeGone: Error {}
 
+    private let sourceVolumeID: NSObject?
+    private let destinationVolumeID: NSObject?
+
     public init(job: CopyJob, sourceRoot: URL, destinationRoot: URL, store: JobStore?) {
         self.job = job
         self.sourceRoot = sourceRoot
         self.destinationRoot = destinationRoot
         self.store = store
+        sourceVolumeID = Self.volumeID(of: sourceRoot)
+        destinationVolumeID = Self.volumeID(of: destinationRoot)
+    }
+
+    static func volumeID(of url: URL) -> NSObject? {
+        // Fresh URL so no cached resource values are used.
+        let fresh = URL(fileURLWithPath: url.path)
+        return (try? fresh.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
     }
 
     public func cancel() {
@@ -54,6 +76,7 @@ public final class CopyEngine: @unchecked Sendable {
     @discardableResult
     public func run(onProgress: @escaping @Sendable (CopyProgress) -> Void) -> CopyJob {
         job.state = .running
+        removeLeftoverPartials()
         // Retry anything that failed last time.
         for i in job.entries.indices where job.entries[i].status == .failed || job.entries[i].status == .sourceMissing {
             job.entries[i].status = job.entries[i].sourceHash == nil ? .pending : .copied
@@ -96,7 +119,7 @@ public final class CopyEngine: @unchecked Sendable {
                 } catch is Cancelled {
                     throw Cancelled()
                 } catch {
-                    try ensureVolumesPresent()
+                    try ensureVolumesPresentAfterError()
                     job.entries[i].status = .failed
                     job.entries[i].message = describe(error)
                     meter.add(Double(job.entries[i].size) * 2)
@@ -132,7 +155,7 @@ public final class CopyEngine: @unchecked Sendable {
                 } catch is Cancelled {
                     throw Cancelled()
                 } catch {
-                    try ensureVolumesPresent()
+                    try ensureVolumesPresentAfterError()
                     job.entries[i].status = .failed
                     job.entries[i].message = "Teruglezen mislukt: \(describe(error))"
                 }
@@ -196,11 +219,36 @@ public final class CopyEngine: @unchecked Sendable {
         job.entries[i] = entry
     }
 
+    /// Half-written files from an interrupted run (e.g. the SSD was pulled mid-file).
+    private func removeLeftoverPartials() {
+        let folder = destinationRoot.appendingPathComponent(job.destinationFolder)
+        guard let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { return }
+        for case let url as URL in walker where url.lastPathComponent.hasSuffix(Self.partialSuffix) {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    /// Throws if the card or drive is gone. A pulled volume can leave its mount point behind
+    /// for a moment, so we compare volume identity, not just the path.
     private func ensureVolumesPresent() throws {
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: sourceRoot.path), fm.fileExists(atPath: destinationRoot.path) else {
+        func present(_ url: URL, _ id: NSObject?) -> Bool {
+            guard FileManager.default.fileExists(atPath: url.path) else { return false }
+            guard let id else { return true }
+            return Self.volumeID(of: url)?.isEqual(id) ?? false
+        }
+        guard present(sourceRoot, sourceVolumeID), present(destinationRoot, destinationVolumeID) else {
             throw VolumeGone()
         }
+    }
+
+    /// After an I/O error: give an unmount in progress a moment, then decide whether the
+    /// media disappeared (interrupt the job) or just this file failed.
+    private func ensureVolumesPresentAfterError() throws {
+        for _ in 0..<4 {
+            try ensureVolumesPresent()
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        try ensureVolumesPresent()
     }
 
     private func describe(_ error: Error) -> String {

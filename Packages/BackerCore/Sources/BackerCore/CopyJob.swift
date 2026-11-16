@@ -52,6 +52,17 @@ public struct CopyJob: Codable, Identifiable, Sendable {
         public var message: String?
         /// True if the file already existed on the drive with identical contents.
         public var wasAlreadyPresent: Bool = false
+
+        public init(id: Int, source: String, destination: String, size: Int64, kind: MediaKind,
+                    status: EntryStatus = .pending, message: String? = nil) {
+            self.id = id
+            self.source = source
+            self.destination = destination
+            self.size = size
+            self.kind = kind
+            self.status = status
+            self.message = message
+        }
     }
 
     public var id: UUID

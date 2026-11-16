@@ -49,6 +49,7 @@ final class StatusController: NSObject, NSPopoverDelegate {
 
     var isShown: Bool { popover.isShown }
 
+
     func refreshIcon() {
         statusItem.button?.image = MenuBarIcon.image(for: model.iconState)
         // A copy started from the compact view: stop the auto-close countdown.

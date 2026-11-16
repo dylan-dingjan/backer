@@ -210,6 +210,7 @@ final class AppModel {
 
         if selectedCardID.map({ id in !cards.contains { $0.id == id } }) ?? true { selectedCardID = cards.first?.id }
         reloadResumable()
+        offerResumeIfMediaReturned(previous: previous)
         checkBothReady()
         onIconChange?()
     }
@@ -237,6 +238,20 @@ final class AppModel {
             return .formattedDrive(drive)
         }
         return info.looksLikeCameraCard ? .newCard : .other
+    }
+
+    /// Card and SSD of an interrupted copy are both back: say so and open the window.
+    private func offerResumeIfMediaReturned(previous: Set<String>) {
+        let newlyMounted = volumes.filter { !previous.contains($0.id) }
+        guard !newlyMounted.isEmpty else { return }
+        let candidates = (session.map { [$0.job] } ?? []).filter { _ in session?.phase == .interrupted } + resumableNow
+        guard let job = candidates.first(where: { job in
+            cards.contains { $0.card?.id == job.cardID } && drives.contains { $0.drive?.id == job.driveID }
+        }) else { return }
+        notifier.post("Kaart en SSD zijn terug", "Klik om \"\(job.shoot)\" te hervatten bij \(job.verifiedCount + job.entries.filter { $0.status == .copied }.count) / \(job.totalFiles).",
+                      id: "resume-\(job.id)")
+        if session == nil, let card = cards.first(where: { $0.card?.id == job.cardID }) { autoOpenedFor.insert(card.id) }
+        onBothReady?()
     }
 
     private func scan(_ volume: MountedVolume) {
@@ -334,6 +349,21 @@ final class AppModel {
         refreshVolumes()
     }
 
+    /// Registers a whole connected volume as a drive, with shoots going to its root.
+    func rememberDrive(_ volume: MountedVolume, name: String = "") {
+        let drive = KnownDrive(name: name.isEmpty ? volume.info.name : name, capacity: volume.info.capacity,
+                               lastVolumeName: volume.info.name)
+        do {
+            try MediaLabel(kind: .drive, id: drive.id, capacity: drive.capacity).write(to: volume.info.url, key: LabelKey.key)
+            prefs.drives.append(drive)
+            selectedDriveID = drive.id
+            statusMessage = nil
+        } catch {
+            statusMessage = "Kon geen label op de SSD schrijven: \(error.localizedDescription)"
+        }
+        refreshVolumes()
+    }
+
     func update(_ card: KnownCard) {
         if let i = prefs.cards.firstIndex(where: { $0.id == card.id }) { prefs.cards[i] = card }
     }
@@ -423,7 +453,7 @@ final class AppModel {
                 notifier.post("Alles geverifieerd ✓", "\"\(job.shoot)\": \(job.totalFiles) bestanden, \(Format.bytes(job.totalBytes)). De kaart kan worden opgeruimd.", sound: true)
             }
         case .issues:
-            notifier.post("\(Format.count(job.problems.count, "bestand wijkt", "bestanden wijken")) af",
+            notifier.post("\(Format.count(job.problems.count, "bestand", "bestanden")) niet in orde",
                           "\"\(job.shoot)\": de kaart wordt niet leeggemaakt. Open Backer voor details.", sound: true)
         case .interrupted:
             notifier.post("Kopie onderbroken", "\"\(job.shoot)\" bij \(job.verifiedCount + job.entries.filter { $0.status == .copied }.count) / \(job.totalFiles). Sluit kaart en SSD opnieuw aan om verder te gaan.", sound: true)

@@ -5,7 +5,7 @@ BUILD_DIR ?= $(HOME)/Library/Developer/Backer
 APP = $(BUILD_DIR)/Build/Products/Release/Backer.app
 VERSION = $(shell grep MARKETING_VERSION project.yml | head -1 | awk '{print $$2}')
 
-.PHONY: project build run test zip clean
+.PHONY: project build run install test zip clean
 
 project:
 	xcodegen generate --quiet
@@ -18,6 +18,12 @@ build: project
 run: build
 	-pkill -x Backer
 	open "$(APP)"
+
+install: build
+	-pkill -x Backer
+	rm -rf /Applications/Backer.app
+	ditto "$(APP)" /Applications/Backer.app
+	open /Applications/Backer.app
 
 test:
 	cd Packages/BackerCore && swift test --scratch-path "$(BUILD_DIR)/core"

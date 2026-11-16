@@ -1,3 +1,4 @@
+import AppKit
 import BackerCore
 import SwiftUI
 
@@ -60,7 +61,7 @@ struct SessionView: View {
                     Spacer()
                     Text(Format.speed(p?.bytesPerSecond ?? 0)).font(BrandFont.mono(12))
                     Text("·").foregroundStyle(Theme.muted)
-                    Text(Format.duration(p?.secondsRemaining)).font(.system(size: 12))
+                    Text(Format.duration(p?.secondsRemaining)).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                 }
                 .foregroundStyle(Theme.muted)
                 if let file = p?.currentFile, !file.isEmpty {
@@ -70,7 +71,7 @@ struct SessionView: View {
             Text(verifying
                  ? "Elke kopie wordt teruggelezen van de SSD en vergeleken met de kaart (SHA-256)."
                  : "Je kunt dit venster minimaliseren. Je krijgt een melding als het klaar is.")
-                .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                .font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Minimaliseer", action: onMinimise).buttonStyle(BrandButtonStyle(kind: .secondary))
                 Button("Stop") { model.stop() }.buttonStyle(BrandButtonStyle(kind: .secondary))
@@ -90,11 +91,14 @@ struct SessionView: View {
                     .font(BrandFont.display(15, .bold))
                     .foregroundStyle(Theme.caution)
                 ProgressBar(value: job.fractionDone, color: Theme.caution, height: 6)
-                Text("\(job.verifiedCount) van \(job.totalFiles) bestanden staan al veilig op de SSD.")
-                    .font(.system(size: 12))
+                let copied = job.entries.filter { $0.status == .copied }.count
+                Text("\(job.verifiedCount + copied) van \(job.totalFiles) gekopieerd · \(job.verifiedCount) geverifieerd")
+                    .font(BrandFont.mono(12))
+                Text("Bij hervatten worden alleen de ontbrekende bestanden gekopieerd en daarna alles gecontroleerd.")
+                    .font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 if interrupted && !canResume {
                     Text("Sluit kaart \"\(job.cardName)\" en SSD \"\(job.driveName)\" opnieuw aan om verder te gaan.")
-                        .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                        .font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             HStack {
@@ -103,7 +107,7 @@ struct SessionView: View {
                 Button("Weggooien") { model.discard() }.buttonStyle(BrandButtonStyle(kind: .secondary))
             }
             Button("Later") { model.closeSession() }
-                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Theme.muted)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
         }
     }
@@ -129,7 +133,7 @@ struct SessionView: View {
                 let reused = job.entries.filter(\.wasAlreadyPresent).count
                 if reused > 0 {
                     Text("\(reused) bestanden stonden er al en zijn identiek bevonden.")
-                        .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                        .font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 if let camera = job.camera, let c = camera.cameras.first {
                     MetaRow(symbol: "camera", text: c)
@@ -144,7 +148,7 @@ struct SessionView: View {
                 Button("Alleen uitwerpen") { model.ejectCard() }.buttonStyle(BrandButtonStyle(kind: .secondary))
             }
             Button("Klaar") { model.closeSession() }
-                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
         }
     }
 
@@ -154,7 +158,7 @@ struct SessionView: View {
                 Label("Weet je het zeker?", systemImage: "exclamationmark.triangle.fill")
                     .font(BrandFont.display(15, .bold)).foregroundStyle(Theme.fault)
                 Text("\(job.verifiedCount) bestanden worden van kaart \"\(job.cardName)\" verwijderd. Dit kan niet ongedaan worden gemaakt. Ze staan geverifieerd op \"\(job.driveName)\".")
-                    .font(.system(size: 12))
+                    .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Button("Annuleer") { model.cancelClean() }.buttonStyle(BrandButtonStyle(kind: .secondary))
@@ -185,14 +189,14 @@ struct SessionView: View {
                 }
                 if skipped > 0 {
                     Text("\(skipped) bestanden zijn niet verwijderd omdat ze niet geverifieerd of gewijzigd waren.")
-                        .font(.system(size: 11.5)).foregroundStyle(Theme.caution)
+                        .font(.system(size: 11.5)).foregroundStyle(Theme.caution).fixedSize(horizontal: false, vertical: true)
                 }
                 if !ejected {
                     Text("Uitwerpen lukte niet. Misschien gebruikt een andere app de kaart.")
-                        .font(.system(size: 11.5)).foregroundStyle(Theme.caution)
+                        .font(.system(size: 11.5)).foregroundStyle(Theme.caution).fixedSize(horizontal: false, vertical: true)
                 }
                 Text("Tip: formatteer de kaart in je camera voor de volgende shoot.")
-                    .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                    .font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Button("Klaar") { model.closeSession() }.buttonStyle(BrandButtonStyle())
         }
@@ -207,28 +211,34 @@ struct SessionView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "xmark.octagon.fill").font(.system(size: 24)).foregroundStyle(Theme.fault)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("\(Format.count(problems.count, "bestand wijkt", "bestanden wijken")) af.")
+                        Text(problems.allSatisfy { $0.status == .mismatch }
+                             ? "\(Format.count(problems.count, "bestand wijkt", "bestanden wijken")) af."
+                             : "\(Format.count(problems.count, "bestand", "bestanden")) niet in orde.")
                             .font(BrandFont.display(17, .heavy))
                         Text("\(job.verifiedCount) van \(job.totalFiles) geverifieerd. De kaart wordt niet leeggemaakt.")
-                            .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                            .font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(problems) { entry in
-                            VStack(alignment: .leading, spacing: 1) {
-                                HStack(spacing: 6) {
-                                    Circle().fill(Theme.fault).frame(width: 6, height: 6)
-                                    Text(entry.source).font(BrandFont.mono(11)).lineLimit(1).truncationMode(.middle)
-                                }
-                                Text("\(label(entry.status)): \(entry.message ?? "")")
-                                    .font(.system(size: 11)).foregroundStyle(Theme.muted).padding(.leading, 12)
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(problems.prefix(8)) { entry in
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 6) {
+                                Circle().fill(Theme.fault).frame(width: 6, height: 6)
+                                Text(entry.source).font(BrandFont.mono(11)).lineLimit(1).truncationMode(.middle)
                             }
+                            Text("\(label(entry.status)): \(entry.message ?? "")")
+                                .font(.system(size: 11)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.leading, 12)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if problems.count > 8 {
+                        Button("+\(problems.count - 8) meer · toon logboek") {
+                            NSWorkspace.shared.activateFileViewerSelecting(
+                                [AppPaths.jobs.appendingPathComponent("\(job.id.uuidString).json")])
+                        }
+                        .buttonStyle(.plain).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.fault)
+                    }
                 }
-                .frame(maxHeight: 160)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack {
                 Button("Opnieuw proberen") { model.resumeCurrent() }.buttonStyle(BrandButtonStyle())

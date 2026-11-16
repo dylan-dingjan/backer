@@ -94,14 +94,17 @@ struct MediaSettings: View {
         }
         let unregistered = model.volumes.filter { $0.recognition == .newCard || $0.recognition == .other }
         if !unregistered.isEmpty {
-            Text("Aangesloten, nog niet onthouden").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
+            Text("Aangesloten, nog niet gekoppeld").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.muted)
             ForEach(unregistered) { v in
                 HStack {
-                    Image(systemName: "sdcard")
+                    Image(systemName: v.recognition == .newCard ? "sdcard" : "externaldrive")
                     Text(v.info.name)
                     Text(Format.bytes(v.info.capacity)).font(BrandFont.mono(11)).foregroundStyle(Theme.muted)
                     Spacer()
                     Button("Onthoud als kaart") { model.rememberCard(v, name: v.info.name) }
+                    if v.recognition == .other {
+                        Button("Gebruik als SSD") { model.rememberDrive(v) }
+                    }
                 }
                 .padding(10)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))

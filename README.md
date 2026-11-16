@@ -88,44 +88,39 @@ camera afterwards keeps the camera's own database tidy.
 ### Lives in your menu bar
 - Light and dark mode, following your system.
 - Opens at login.
-- Optional notifications when a card is inserted or a copy finishes.
+- Notifications when a known card or SSD is connected, and when a copy finishes while the window is minimised.
+- When both a known card and SSD are connected, a compact window drops down from the menu bar
+  and closes itself after 5 seconds if you don't touch it. Start a copy and it grows into a
+  progress view you can minimise at any time.
 
 ## Install
 
-### Download
-
-1. Download the latest `Backer.zip` from [Releases](https://github.com/dylan-dingjan/backer/releases).
-2. Unzip it and move **Backer.app** to `/Applications`.
-3. Open Backer. The first time, macOS may say it can't verify the developer, because Backer
-   isn't notarized by Apple yet. Go to **System Settings → Privacy & Security**, scroll down and
-   click **Open Anyway**. Or run this once in Terminal:
-
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/Backer.app
-   ```
-
-Backer adds itself to your login items on first launch, so it's always waiting in the menu bar.
-You can turn that off in Settings.
-
-### Build it yourself
-
-See [Build from source](#build-from-source) below.
-
-## Build from source
-
-Requirements: macOS 14 or later, Xcode 16 or later.
+Backer is built from source. You need macOS 14 or later and Xcode 16 or later
+(plus [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`).
 
 ```bash
-git clone https://github.com/dylan-dingjan/backer.git
+git clone git@github.com:dylan-dingjan/backer.git
 cd backer
-open Backer.xcodeproj
+make install
 ```
 
-Or from the command line:
+`make install` builds a Release version, copies **Backer.app** to `/Applications` and opens it.
+On first launch Backer adds itself to your login items, so it's always waiting in the menu bar.
+You can turn that off in Settings → Algemeen.
+
+### First run
+
+1. Open **Settings** (gear icon in the popover, or right-click the menu bar icon).
+2. Under **Media → SSD's**, click **SSD toevoegen…** and choose the folder on your SSD where shoots go.
+3. Insert a card. Backer asks whether to remember it; give it a name (e.g. `A7IV-01`).
+4. Optionally set per card where photos and videos live, and tune the folder template under **Structuur**.
+
+### Other commands
 
 ```bash
-make build      # Release build in ./build
+make build      # Release build
 make test       # Run the core test suite
+make run        # Build and (re)start Backer without installing
 ```
 
 The core logic (scanning, templates, copying, verification, labels) lives in a separate Swift
@@ -147,11 +142,6 @@ described above.
 ## Privacy
 
 Backer runs entirely on your Mac. No network access, no analytics, no accounts.
-
-## Contributing
-
-Issues and pull requests are welcome. Please open an issue first for larger changes so we can
-talk about the approach.
 
 ## License
 
