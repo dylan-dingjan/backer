@@ -1,0 +1,316 @@
+import BackerCore
+import SwiftUI
+
+struct PopoverRoot: View {
+    @Bindable var model: AppModel
+    var onSettings: () -> Void
+    var onMinimise: () -> Void
+    var onInteraction: () -> Void
+    var onHover: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            if let session = model.session {
+                SessionView(model: model, session: session, onMinimise: onMinimise)
+                    .transition(.opacity)
+            } else {
+                CompactView(model: model, onInteraction: onInteraction)
+                    .transition(.opacity)
+            }
+        }
+        .padding(14)
+        .frame(width: model.session == nil ? 340 : 400)
+        .background(Theme.background)
+        .foregroundStyle(Theme.text)
+        .animation(.snappy(duration: 0.25), value: model.session?.id)
+        .onHover(perform: onHover)
+        .simultaneousGesture(TapGesture().onEnded { onInteraction() })
+    }
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            Wordmark(size: 17)
+            Spacer()
+            if model.session != nil {
+                IconButton(symbol: "minus", help: "Minimaliseer (de kopie loopt door)", action: onMinimise)
+            }
+            IconButton(symbol: "gearshape", help: "Instellingen", action: onSettings)
+        }
+    }
+}
+
+// MARK: - Compact view: card + drive + shoot name
+
+struct CompactView: View {
+    @Bindable var model: AppModel
+    var onInteraction: () -> Void
+    @FocusState private var nameFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(model.resumable) { job in
+                ResumeBanner(model: model, job: job)
+            }
+            ForEach(model.pendingVolumes) { volume in
+                PendingVolumeView(model: model, volume: volume)
+            }
+            if let msg = model.statusMessage {
+                Text(msg).font(.system(size: 11.5)).foregroundStyle(Theme.caution)
+            }
+
+            if let card = model.activeCard {
+                cardPanel(card)
+                drivePanel
+                if model.activeDrive != nil, let (scan, _) = model.activeScanResult, !scan.isEmpty {
+                    shootField
+                }
+            } else if model.pendingVolumes.isEmpty {
+                emptyState
+            }
+        }
+    }
+
+    // MARK: Card
+
+    @ViewBuilder
+    private func cardPanel(_ card: MountedVolume) -> some View {
+        Panel {
+            HStack(spacing: 8) {
+                Image(systemName: "sdcard.fill").foregroundStyle(Theme.muted)
+                if model.cards.count > 1 {
+                    Picker("", selection: Binding(get: { model.selectedCardID ?? card.id }, set: { model.selectedCardID = $0 })) {
+                        ForEach(model.cards) { Text($0.card?.name ?? $0.info.name).tag($0.id) }
+                    }
+                    .labelsHidden().fixedSize()
+                } else {
+                    Text(card.card?.name ?? card.info.name).font(BrandFont.display(15, .bold))
+                }
+                Spacer()
+                Pill(text: Format.bytes(card.info.capacity), color: Theme.muted)
+            }
+
+            switch model.activeScan {
+            case .scanning, .none:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Kaart scannen…").font(.system(size: 12)).foregroundStyle(Theme.muted)
+                }
+            case .failed(let msg):
+                Text("Scannen mislukt: \(msg)").font(.system(size: 12)).foregroundStyle(Theme.fault)
+            case .done(let scan, let camera):
+                if scan.isEmpty {
+                    Text("Geen foto's of video's gevonden.").font(.system(size: 12)).foregroundStyle(Theme.muted)
+                } else {
+                    ScanSummary(scan: scan, camera: camera)
+                }
+            }
+        }
+    }
+
+    // MARK: Drive
+
+    @ViewBuilder
+    private var drivePanel: some View {
+        if let drive = model.activeDrive {
+            Panel {
+                HStack(spacing: 8) {
+                    Image(systemName: "externaldrive.fill").foregroundStyle(Theme.muted)
+                    if model.drives.count > 1 {
+                        Picker("", selection: Binding(get: { model.activeDrive?.drive?.id }, set: { model.selectedDriveID = $0 })) {
+                            ForEach(model.drives) { Text($0.drive?.name ?? $0.info.name).tag($0.drive?.id) }
+                        }
+                        .labelsHidden().fixedSize()
+                    } else {
+                        Text(drive.drive?.name ?? drive.info.name).font(BrandFont.display(15, .bold))
+                    }
+                    Spacer()
+                    Pill(text: "\(Format.bytes(drive.info.available)) vrij", color: model.hasEnoughSpace ? Theme.muted : Theme.fault)
+                }
+                Text(model.destinationFolder())
+                    .font(BrandFont.mono(10.5))
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(2)
+                    .truncationMode(.head)
+                if !model.hasEnoughSpace {
+                    Text("Niet genoeg ruimte op deze SSD.").font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.fault)
+                }
+            }
+        } else {
+            Panel {
+                HStack(spacing: 8) {
+                    Image(systemName: "externaldrive.badge.questionmark").foregroundStyle(Theme.caution)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Geen SSD herkend").font(BrandFont.display(14, .bold))
+                        Text("Sluit je SSD aan, of voeg er een toe in Instellingen.")
+                            .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Shoot name + start
+
+    private var shootField: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Hoe heet deze shoot?").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
+            TextField("Bijv. Bruiloft Anna & Tom", text: $model.shootName)
+                .textFieldStyle(.plain)
+                .font(.system(size: 14))
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(nameFocused ? Theme.accent.opacity(0.6) : Theme.line))
+                .focused($nameFocused)
+                .onSubmit { if model.canStart { model.startCopy() } }
+                .onChange(of: model.shootName) { onInteraction() }
+
+            if !model.prefs.recentShootNames.isEmpty && model.shootName.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(model.prefs.recentShootNames.prefix(4), id: \.self) { name in
+                            Button { model.shootName = name } label: { Pill(text: name, color: Theme.muted) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            Button {
+                model.startCopy()
+            } label: {
+                Label("Start kopiëren", systemImage: "arrow.down.to.line")
+            }
+            .buttonStyle(BrandButtonStyle())
+            .disabled(!model.canStart)
+            .keyboardShortcut(.defaultAction)
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 10) {
+            BackerMark(chevron: Theme.muted, block: Theme.muted.opacity(0.6), size: 44)
+                .opacity(0.6)
+            Text("Steek een kaart in").font(BrandFont.display(16, .bold))
+            Text(model.drives.isEmpty
+                 ? "Voeg eerst je SSD toe in Instellingen."
+                 : "\(model.drives.first?.drive?.name ?? "Je SSD") staat klaar.")
+                .font(.system(size: 12)).foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 22)
+    }
+}
+
+// MARK: - Scan summary with camera info
+
+struct ScanSummary: View {
+    var scan: ScanResult
+    var camera: CameraSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 14) {
+                stat("\(scan.photos.count)", "foto's")
+                stat("\(scan.videos.count)", "video's")
+                stat(Format.bytes(scan.totalBytes), "totaal")
+            }
+            if !scan.formats.isEmpty {
+                Text(scan.formats.prefix(4).map { "\($0.0) \($0.1)" }.joined(separator: " · "))
+                    .font(BrandFont.mono(10.5)).foregroundStyle(Theme.muted)
+            }
+            Divider().overlay(Theme.line)
+            if let c = camera.cameras.first {
+                MetaRow(symbol: "camera", text: camera.cameras.count > 1 ? "\(c) +\(camera.cameras.count - 1)" : c)
+            }
+            if let lens = camera.lenses.first {
+                MetaRow(symbol: "camera.aperture", text: camera.lenses.count > 1 ? "\(lens) +\(camera.lenses.count - 1)" : lens)
+            }
+            if let artist = camera.artists.first { MetaRow(symbol: "person", text: artist) }
+            if let copyright = camera.copyrights.first { MetaRow(symbol: "c.circle", text: copyright) }
+            if let range = Format.dateRange(scan.dateRange) { MetaRow(symbol: "calendar", text: range) }
+            ForEach(scan.locations, id: \.self) { loc in
+                MetaRow(symbol: loc.kind == .video ? "film" : "photo",
+                        text: "\(loc.commonParent.isEmpty ? "/" : loc.commonParent)\(loc.folderCount > 1 ? " · \(loc.folderCount) mappen" : "")")
+            }
+        }
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(value).font(BrandFont.mono(16, .medium)).foregroundStyle(Theme.text)
+            Text(label).font(.system(size: 10.5)).foregroundStyle(Theme.muted)
+        }
+    }
+}
+
+// MARK: - Unknown / formatted volumes
+
+struct PendingVolumeView: View {
+    var model: AppModel
+    var volume: MountedVolume
+    @State private var name = ""
+
+    var body: some View {
+        Panel {
+            switch volume.recognition {
+            case .newCard:
+                Label("Nieuwe kaart: \(volume.info.name)", systemImage: "sdcard")
+                    .font(BrandFont.display(14, .bold))
+                Text("\(Format.bytes(volume.info.capacity)) · \(volume.info.format). Geef hem een naam zodat Backer hem herkent.")
+                    .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                HStack {
+                    TextField("Naam, bijv. A7IV-01", text: $name).textFieldStyle(.roundedBorder)
+                    Button("Onthoud") { model.rememberCard(volume, name: name) }
+                        .buttonStyle(BrandButtonStyle()).frame(width: 90)
+                }
+            case .formattedCard(let card):
+                Label("Is dit \"\(card.name)\"?", systemImage: "sdcard")
+                    .font(BrandFont.display(14, .bold))
+                Text("Deze kaart lijkt in de camera geformatteerd. Daarbij is het Backer-label verdwenen.")
+                    .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                HStack {
+                    Button("Ja, koppel opnieuw") { model.relabelCard(volume, as: card) }.buttonStyle(BrandButtonStyle())
+                    Button("Nee, nieuwe kaart") { model.rememberCard(volume, name: volume.info.name) }
+                        .buttonStyle(BrandButtonStyle(kind: .secondary))
+                }
+            case .formattedDrive(let drive):
+                Label("Is dit SSD \"\(drive.name)\"?", systemImage: "externaldrive")
+                    .font(BrandFont.display(14, .bold))
+                Text("Het Backer-label ontbreekt op deze schijf.").font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                Button("Ja, koppel opnieuw") { model.relabelDrive(volume, as: drive) }.buttonStyle(BrandButtonStyle())
+            default:
+                EmptyView()
+            }
+        }
+    }
+}
+
+struct ResumeBanner: View {
+    var model: AppModel
+    var job: CopyJob
+
+    private var ready: Bool { model.resumableNow.contains { $0.id == job.id } }
+
+    var body: some View {
+        Panel {
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.clockwise.circle.fill").foregroundStyle(Theme.caution)
+                Text("Onderbroken: \(job.shoot)").font(BrandFont.display(14, .bold)).lineLimit(1)
+            }
+            ProgressBar(value: job.fractionDone, color: Theme.caution, height: 4)
+            Text(ready
+                 ? "\(job.verifiedCount) / \(job.totalFiles) geverifieerd. Kaart en SSD zijn aangesloten."
+                 : "Wacht op kaart \"\(job.cardName)\" en SSD \"\(job.driveName)\".")
+                .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+            HStack {
+                Button("Hervatten") { model.resume(job) }
+                    .buttonStyle(BrandButtonStyle()).disabled(!ready || model.session != nil)
+                Button("Weggooien") { model.discard(job) }
+                    .buttonStyle(BrandButtonStyle(kind: .secondary))
+            }
+        }
+    }
+}
