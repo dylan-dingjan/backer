@@ -132,7 +132,11 @@ public enum MediaScanner {
         // Sidecars only count if there is real media in the same folder tree.
         let mediaDirs = Set(files.filter { $0.kind != .sidecar }.map { parent(of: $0.relativePath) })
         files.removeAll { f in
-            f.kind == .sidecar && !mediaDirs.contains { isInside(parent(of: f.relativePath), $0) || isInside($0, parent(of: f.relativePath)) }
+            guard f.kind == .sidecar else { return false }
+            var dir = parent(of: f.relativePath)
+            // Sony XAVC spreads one clip over CLIP/, THMBNL/ and SUB/ inside M4ROOT.
+            if let r = dir.range(of: "M4ROOT", options: .caseInsensitive) { dir = String(dir[..<r.upperBound]) }
+            return !mediaDirs.contains { isInside(dir, $0) || isInside($0, dir) }
         }
 
         files.sort { $0.relativePath.localizedStandardCompare($1.relativePath) == .orderedAscending }

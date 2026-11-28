@@ -43,7 +43,7 @@ final class CopySession: Identifiable {
         case issues
         case confirmClean
         case cleaning
-        case cleaned(deleted: Int, skipped: Int, ejected: Bool)
+        case cleaned(deleted: Int, skipped: Int, ejected: Bool, database: CameraDatabase.Result)
     }
 
     let id = UUID()
@@ -503,13 +503,15 @@ final class AppModel {
         let model = self
         Task.detached(priority: .userInitiated) {
             let result = CardCleaner.deleteVerifiedFiles(of: job, cardRoot: cardURL)
+            // Keep the camera's own index files in line with what's left on the card.
+            let database = CameraDatabase.repair(cardRoot: cardURL)
             await MainActor.run {
                 let ejected = (try? VolumeMonitor.eject(cardURL)) != nil
                 var done = job
                 done.state = .cleaned
                 model.jobs.save(done)
                 s.job = done
-                s.phase = .cleaned(deleted: result.deleted, skipped: result.skipped.count, ejected: ejected)
+                s.phase = .cleaned(deleted: result.deleted, skipped: result.skipped.count, ejected: ejected, database: database)
                 if !model.isPopoverShown() {
                     model.notifier.post("Kaart opgeruimd", "\(result.deleted) bestanden verwijderd\(ejected ? " en kaart uitgeworpen" : ""). Back to shooting.")
                 }

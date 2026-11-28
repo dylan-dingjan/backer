@@ -40,6 +40,12 @@ public enum MediaClassifier {
         let lower = name.lowercased()
         if lower.hasPrefix(".") || ignoredFileNames.contains(lower) { return nil }
         let ext = (lower as NSString).pathExtension
+        // Sony XAVC keeps clip thumbnails and proxy recordings next to the clips. They travel
+        // with the video but aren't photos or videos of their own.
+        let folder = "/" + (path.lowercased() as NSString).deletingLastPathComponent + "/"
+        if folder.contains("/m4root/thmbnl/") || folder.contains("/m4root/sub/") {
+            return photoExtensions.contains(ext) || videoExtensions.contains(ext) ? .sidecar : nil
+        }
         if photoExtensions.contains(ext) { return .photo }
         if videoExtensions.contains(ext) { return .video }
         if sidecarExtensions.contains(ext) { return .sidecar }

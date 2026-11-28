@@ -195,6 +195,92 @@ final class ScanAndCopyTests: XCTestCase {
     }
 }
 
+final class CameraDatabaseTests: XCTestCase {
+    let profile = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <MediaProfile xmlns="http://xmlns.sony.net/pro/metadata/mediaprofile" createdAt="2026-11-28T22:42:38+01:00" version="2.10">
+    \t<Properties>
+    \t\t<System systemId="1" systemKind="ILCE-7M3" masterVersion="XAVC-M4@1.10.00"/>
+    \t</Properties>
+    \t<Contents>
+    \t\t<Material uri="./CLIP/C0001.MP4" type="MP4" dur="204" umid="A">
+    \t\t\t<RelevantInfo uri="./CLIP/C0001M01.XML" type="XML"/>
+    \t\t\t<RelevantInfo uri="./THMBNL/C0001T01.JPG" type="JPG"/>
+    \t\t</Material>
+    \t\t<Material uri="./CLIP/C0002.MP4" type="MP4" dur="168" umid="B">
+    \t\t\t<RelevantInfo uri="./CLIP/C0002M01.XML" type="XML"/>
+    \t\t\t<RelevantInfo uri="./THMBNL/C0002T01.JPG" type="JPG"/>
+    \t\t</Material>
+    \t</Contents>
+    </MediaProfile>
+
+    """
+
+    func makeSonyCard() throws -> TempDir {
+        let card = try TempDir()
+        try card.write("DCIM/100MSDCF/DSC00001.ARW", bytes: 1000)
+        for n in 1...2 {
+            try card.write("PRIVATE/M4ROOT/CLIP/C000\(n).MP4", bytes: 2000)
+            try card.write("PRIVATE/M4ROOT/CLIP/C000\(n)M01.XML", bytes: 100)
+            try card.write("PRIVATE/M4ROOT/THMBNL/C000\(n)T01.JPG", bytes: 100)
+        }
+        try profile.write(to: card.url.appendingPathComponent("PRIVATE/M4ROOT/MEDIAPRO.XML"), atomically: true, encoding: .utf8)
+        try card.write("AVF_INFO/AVIN0001.INP", bytes: 64)
+        try card.write("AVF_INFO/PRV00001.BIN", bytes: 64)
+        return card
+    }
+
+    func testThumbnailsAreSidecars() throws {
+        let card = try makeSonyCard()
+        let scan = try MediaScanner.scan(root: card.url)
+        XCTAssertEqual(scan.photos.count, 1)
+        XCTAssertEqual(scan.videos.count, 2)
+        XCTAssertEqual(scan.sidecars.count, 4)
+    }
+
+    func testRemovesEntriesOfDeletedClipsOnly() throws {
+        let card = try makeSonyCard()
+        let fm = FileManager.default
+        try fm.removeItem(at: card.url.appendingPathComponent("PRIVATE/M4ROOT/CLIP/C0001.MP4"))
+
+        let r = CameraDatabase.repair(cardRoot: card.url)
+        XCTAssertEqual(r.clipEntriesRemoved, 1)
+        XCTAssertEqual(r.orphansRemoved, 2) // its XML and thumbnail
+        XCTAssertFalse(r.imageDatabaseReset)
+        XCTAssertTrue(r.needsInCameraRecovery)
+
+        let xml = try String(contentsOf: card.url.appendingPathComponent("PRIVATE/M4ROOT/MEDIAPRO.XML"), encoding: .utf8)
+        XCTAssertFalse(xml.contains("C0001"))
+        XCTAssertTrue(xml.contains("./CLIP/C0002.MP4"))
+        XCTAssertTrue(xml.contains("<Contents>\n\t\t<Material uri=\"./CLIP/C0002.MP4\""))
+        XCTAssertTrue(xml.hasSuffix("</MediaProfile>\n"))
+        XCTAssertTrue(fm.fileExists(atPath: card.url.appendingPathComponent("PRIVATE/M4ROOT/THMBNL/C0002T01.JPG").path))
+    }
+
+    func testFullCleanResetsImageDatabase() throws {
+        let card = try makeSonyCard()
+        let drive = try TempDir()
+        var job = CopyPlanner.plan(scan: try MediaScanner.scan(root: card.url), shoot: "T", cardID: UUID(), cardName: "C",
+                                   driveID: UUID(), driveName: "D", destinationFolder: "Out", layout: LayoutOptions())
+        job = CopyEngine(job: job, sourceRoot: card.url, destinationRoot: drive.url, store: nil).run { _ in }
+        XCTAssertEqual(job.state, .verified)
+        _ = CardCleaner.deleteVerifiedFiles(of: job, cardRoot: card.url)
+
+        let r = CameraDatabase.repair(cardRoot: card.url)
+        XCTAssertEqual(r.clipEntriesRemoved, 2)
+        XCTAssertTrue(r.imageDatabaseReset)
+        let xml = try String(contentsOf: card.url.appendingPathComponent("PRIVATE/M4ROOT/MEDIAPRO.XML"), encoding: .utf8)
+        XCTAssertTrue(xml.contains("<Contents>\n\t</Contents>"))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: card.url.appendingPathComponent("AVF_INFO").path), [])
+    }
+
+    func testNoSonyFilesIsANoOp() throws {
+        let card = try TempDir()
+        try card.write("DCIM/100CANON/IMG_0001.CR3", bytes: 100)
+        XCTAssertFalse(CameraDatabase.repair(cardRoot: card.url).changedAnything)
+    }
+}
+
 // MARK: - Helpers
 
 final class TempDir {

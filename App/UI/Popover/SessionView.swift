@@ -20,7 +20,7 @@ struct SessionView: View {
             case .issues: issues
             case .confirmClean: confirmClean
             case .cleaning: cleaning
-            case .cleaned(let deleted, let skipped, let ejected): cleaned(deleted, skipped, ejected)
+            case .cleaned(let deleted, let skipped, let ejected, let database): cleaned(deleted, skipped, ejected, database)
             }
         }
     }
@@ -176,7 +176,7 @@ struct SessionView: View {
         }
     }
 
-    private func cleaned(_ deleted: Int, _ skipped: Int, _ ejected: Bool) -> some View {
+    private func cleaned(_ deleted: Int, _ skipped: Int, _ ejected: Bool, _ database: CameraDatabase.Result) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Panel {
                 HStack(spacing: 10) {
@@ -195,11 +195,25 @@ struct SessionView: View {
                     Text("Uitwerpen lukte niet. Misschien gebruikt een andere app de kaart.")
                         .font(.system(size: 11.5)).foregroundStyle(Theme.caution).fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Tip: formatteer de kaart in je camera voor de volgende shoot.")
+                if database.changedAnything {
+                    MetaRow(symbol: "checklist", text: databaseSummary(database))
+                }
+                Text(database.needsInCameraRecovery
+                     ? "Er staan nog bestanden op de kaart. Vraagt je camera om de beelddatabase te herstellen, kies dan OK."
+                     : database.imageDatabaseReset
+                        ? "Je camera bouwt de beelddatabase opnieuw op bij het insteken. Kies OK als hij daarom vraagt."
+                        : "Tip: formatteer de kaart in je camera voor de volgende shoot.")
                     .font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Button("Klaar") { model.closeSession() }.buttonStyle(BrandButtonStyle())
         }
+    }
+
+    private func databaseSummary(_ d: CameraDatabase.Result) -> String {
+        var parts: [String] = []
+        if d.clipEntriesRemoved > 0 { parts.append("\(d.clipEntriesRemoved) clips uit camera-index") }
+        if d.imageDatabaseReset { parts.append("beelddatabase gereset") }
+        return "Camera-database bijgewerkt: " + parts.joined(separator: " · ")
     }
 
     // MARK: Issues

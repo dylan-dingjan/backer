@@ -82,8 +82,18 @@ half-written files are discarded and copied again.
 
 ### Cleans up safely
 After a fully verified copy, one button removes the copied files from the card and ejects it.
-Backer only deletes files whose checksum matched on the SSD. Tip: formatting the card in your
-camera afterwards keeps the camera's own database tidy.
+Backer only deletes files whose checksum matched on the SSD.
+
+Cameras keep their own index on the card, and Backer keeps it consistent:
+
+- **Sony** (`PRIVATE/M4ROOT/MEDIAPRO.XML`): entries of removed XAVC clips are taken out, together
+  with their leftover thumbnails and metadata files. The remaining entries stay untouched.
+- **Sony** (`AVF_INFO/`): this binary image database can't be edited safely. When the card is
+  empty after cleaning, Backer clears it and the camera rebuilds it on the next insert. If media
+  is left on the card, the camera may ask to *Recover Image DB*; confirm and it's fixed.
+- Clip thumbnails (`THMBNL`) and proxies (`SUB`) travel with their videos and aren't counted as photos.
+
+Formatting the card in your camera before the next shoot is still the cleanest start.
 
 ### Lives in your menu bar
 - Light and dark mode, following your system.
