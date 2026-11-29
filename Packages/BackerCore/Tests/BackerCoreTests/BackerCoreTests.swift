@@ -274,6 +274,30 @@ final class CameraDatabaseTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: card.url.appendingPathComponent("AVF_INFO").path), [])
     }
 
+    func testWipeWithoutCopyEmptiesCardAndDatabase() throws {
+        let card = try makeSonyCard()
+        let scan = try MediaScanner.scan(root: card.url)
+        let r = CardCleaner.deleteScannedFiles(scan.files, cardRoot: card.url)
+        XCTAssertEqual(r.deleted, scan.files.count)
+        XCTAssertTrue(r.skipped.isEmpty)
+        XCTAssertTrue(try MediaScanner.scan(root: card.url).files.isEmpty)
+
+        let db = CameraDatabase.repair(cardRoot: card.url)
+        XCTAssertEqual(db.clipEntriesRemoved, 2)
+        XCTAssertTrue(db.imageDatabaseReset)
+        // Camera files stay.
+        XCTAssertTrue(FileManager.default.fileExists(atPath: card.url.appendingPathComponent("PRIVATE/M4ROOT/MEDIAPRO.XML").path))
+    }
+
+    func testWipeSkipsFilesThatChanged() throws {
+        let card = try makeSonyCard()
+        let scan = try MediaScanner.scan(root: card.url)
+        try card.write("DCIM/100MSDCF/DSC00001.ARW", bytes: 4321) // changed after the scan
+        let r = CardCleaner.deleteScannedFiles(scan.files, cardRoot: card.url)
+        XCTAssertEqual(r.skipped, ["DCIM/100MSDCF/DSC00001.ARW"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: card.url.appendingPathComponent("DCIM/100MSDCF/DSC00001.ARW").path))
+    }
+
     func testNoSonyFilesIsANoOp() throws {
         let card = try TempDir()
         try card.write("DCIM/100CANON/IMG_0001.CR3", bytes: 100)

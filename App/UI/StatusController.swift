@@ -53,7 +53,7 @@ final class StatusController: NSObject, NSPopoverDelegate {
     func refreshIcon() {
         statusItem.button?.image = MenuBarIcon.image(for: model.iconState)
         // A copy started from the compact view: stop the auto-close countdown.
-        if model.session != nil { cancelAutoClose() }
+        if model.session != nil || model.wipe != nil { cancelAutoClose() }
     }
 
     @objc private func togglePopover() {
@@ -88,11 +88,11 @@ final class StatusController: NSObject, NSPopoverDelegate {
 
     private func scheduleAutoClose() {
         cancelAutoClose()
-        guard openedAutomatically, model.session == nil, !isHovering else { return }
+        guard openedAutomatically, model.session == nil, model.wipe == nil, !isHovering else { return }
         let seconds = TimeInterval(max(2, model.prefs.autoCloseSeconds))
         autoCloseTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.model.session == nil, !self.isHovering else { return }
+                guard let self, self.model.session == nil, self.model.wipe == nil, !self.isHovering else { return }
                 self.close()
             }
         }

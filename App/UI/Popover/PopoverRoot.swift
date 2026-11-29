@@ -14,16 +14,20 @@ struct PopoverRoot: View {
             if let session = model.session {
                 SessionView(model: model, session: session, onMinimise: onMinimise)
                     .transition(.opacity)
+            } else if let wipe = model.wipe {
+                WipeView(model: model, request: wipe)
+                    .transition(.opacity)
             } else {
                 CompactView(model: model, onInteraction: onInteraction)
                     .transition(.opacity)
             }
         }
         .padding(14)
-        .frame(width: model.session == nil ? 340 : 400)
+        .frame(width: model.session == nil && model.wipe == nil ? 340 : 400)
         .background(Theme.background)
         .foregroundStyle(Theme.text)
         .animation(.snappy(duration: 0.25), value: model.session?.id)
+        .animation(.snappy(duration: 0.25), value: model.wipe?.volumeID)
         .onHover(perform: onHover)
         .simultaneousGesture(TapGesture().onEnded { onInteraction() })
     }
@@ -103,6 +107,17 @@ struct CompactView: View {
                     Text(L("Geen foto's of video's gevonden.", "No photos or videos found.")).font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 } else {
                     ScanSummary(scan: scan, camera: camera)
+                }
+                if model.canWipe {
+                    Divider().overlay(Theme.line)
+                    Button { model.requestWipe() } label: {
+                        Label(L("Alleen leegmaken…", "Empty only…"), systemImage: "trash")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Theme.fault)
+                    }
+                    .buttonStyle(.plain)
+                    .help(L("Verwijder alle foto's en video's van deze kaart zonder ze te kopiëren",
+                            "Remove all photos and videos from this card without copying them"))
                 }
             }
         }
@@ -319,6 +334,84 @@ struct ResumeBanner: View {
                 Button(L("Weggooien", "Discard")) { model.discard(job) }
                     .buttonStyle(BrandButtonStyle(kind: .secondary))
             }
+        }
+    }
+}
+
+// MARK: - Empty a card without copying
+
+struct WipeView: View {
+    var model: AppModel
+    var request: WipeRequest
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(L("Kaart leegmaken", "Empty card")).font(BrandFont.display(20, .heavy)).tracking(-0.6)
+                Label(request.cardName, systemImage: "sdcard")
+                    .font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.muted)
+            }
+            switch request.phase {
+            case .confirm: confirm
+            case .wiping:
+                Panel {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text(L("Kaart leegmaken…", "Emptying card…")).font(.system(size: 13))
+                    }
+                }
+            case .done(let deleted, let skipped, let ejected, let database):
+                done(deleted, skipped, ejected, database)
+            }
+        }
+    }
+
+    private var confirm: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Panel {
+                Label(L("Niet gekopieerd", "Not copied"), systemImage: "exclamationmark.triangle.fill")
+                    .font(BrandFont.display(15, .bold)).foregroundStyle(Theme.fault)
+                Text(L("Alle \(request.photos) foto's en \(request.videos) video's (\(Format.bytes(request.bytes))) worden van deze kaart verwijderd, zonder dat Backer ze eerst kopieert. Dit kan niet ongedaan worden gemaakt.",
+                       "All \(request.photos) photos and \(request.videos) videos (\(Format.bytes(request.bytes))) will be removed from this card without Backer copying them first. This can't be undone."))
+                    .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                Text(L("De camera-database wordt bijgewerkt en de kaart daarna uitgeworpen.",
+                       "The camera database is updated and the card is ejected afterwards."))
+                    .font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            TypeToConfirm(actionTitle: L("Leegmaken en uitwerpen", "Empty and eject"),
+                          onConfirm: { model.performWipe() },
+                          onCancel: { model.cancelWipe() })
+        }
+    }
+
+    private func done(_ deleted: Int, _ skipped: Int, _ ejected: Bool, _ database: CameraDatabase.Result) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Panel {
+                HStack(spacing: 10) {
+                    Image(systemName: "eject.circle.fill").font(.system(size: 26)).foregroundStyle(Theme.verified)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(L("Kaart is leeg.", "Card is empty.")).font(BrandFont.display(17, .heavy))
+                        Text(L("\(Format.files(deleted)) verwijderd\(ejected ? " · kaart uitgeworpen" : "")",
+                               "\(Format.files(deleted)) removed\(ejected ? " · card ejected" : "")"))
+                            .font(BrandFont.mono(11)).foregroundStyle(Theme.muted)
+                    }
+                }
+                if skipped > 0 {
+                    Text(L("\(skipped) bestanden zijn overgeslagen omdat ze sinds het scannen veranderd zijn of niet te verwijderen waren.",
+                           "\(skipped) files were skipped because they changed since the scan or couldn't be removed."))
+                        .font(.system(size: 11.5)).foregroundStyle(Theme.caution).fixedSize(horizontal: false, vertical: true)
+                }
+                if !ejected {
+                    Text(L("Uitwerpen lukte niet. Misschien gebruikt een andere app de kaart.", "Couldn't eject. Another app may be using the card."))
+                        .font(.system(size: 11.5)).foregroundStyle(Theme.caution).fixedSize(horizontal: false, vertical: true)
+                }
+                if database.imageDatabaseReset {
+                    Text(L("Je camera bouwt de beelddatabase opnieuw op bij het insteken. Kies OK als hij daarom vraagt.",
+                           "Your camera rebuilds its image database when the card goes in. Choose OK if it asks."))
+                        .font(.system(size: 11.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Button(L("Klaar", "Done")) { model.closeWipe() }.buttonStyle(BrandButtonStyle())
         }
     }
 }

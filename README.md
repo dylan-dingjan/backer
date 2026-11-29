@@ -93,6 +93,11 @@ Cameras keep their own index on the card, and Backer keeps it consistent:
   is left on the card, the camera may ask to *Recover Image DB*; confirm and it's fixed.
 - Clip thumbnails (`THMBNL`) and proxies (`SUB`) travel with their videos and aren't counted as photos.
 
+Want to empty a card without copying it? Choose **Empty only…** on the card. Backer removes the
+photos, videos and sidecars it found, updates the camera database and ejects the card.
+
+Every removal asks you to type **verwijderen** (or **delete** in English) before the button works.
+
 Formatting the card in your camera before the next shoot is still the cleanest start.
 
 ### Lives in your menu bar

@@ -162,10 +162,9 @@ struct SessionView: View {
                 Text(L("\(job.verifiedCount) bestanden worden van kaart \"\(job.cardName)\" verwijderd. Dit kan niet ongedaan worden gemaakt. Ze staan geverifieerd op \"\(job.driveName)\".", "\(job.verifiedCount) files will be removed from card \"\(job.cardName)\". This can't be undone. They're verified on \"\(job.driveName)\"."))
                     .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                Button(L("Annuleer", "Cancel")) { model.cancelClean() }.buttonStyle(BrandButtonStyle(kind: .secondary))
-                Button(L("Verwijder en werp uit", "Remove and eject")) { model.cleanAndEject() }.buttonStyle(BrandButtonStyle(kind: .danger))
-            }
+            TypeToConfirm(actionTitle: L("Verwijder en werp uit", "Remove and eject"),
+                          onConfirm: { model.cleanAndEject() },
+                          onCancel: { model.cancelClean() })
         }
     }
 

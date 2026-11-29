@@ -26,6 +26,24 @@ struct MountedVolume: Identifiable, Hashable {
     var drive: KnownDrive? { if case .drive(let d) = recognition { return d }; return nil }
 }
 
+/// Emptying a card without copying it first.
+struct WipeRequest: Equatable {
+    enum Phase: Equatable {
+        case confirm
+        case wiping
+        case done(deleted: Int, skipped: Int, ejected: Bool, database: CameraDatabase.Result)
+    }
+
+    var volumeID: String
+    var cardURL: URL
+    var cardName: String
+    var files: [MediaFile]
+    var photos: Int
+    var videos: Int
+    var bytes: Int64
+    var phase: Phase = .confirm
+}
+
 enum ScanState {
     case scanning
     case done(ScanResult, CameraSummary)
@@ -80,6 +98,7 @@ final class AppModel {
     var selectedDriveID: UUID?
     var shootName = ""
     var session: CopySession?
+    var wipe: WipeRequest?
     private(set) var resumable: [CopyJob] = []
     var statusMessage: String?
     /// While the onboarding is open, media is linked there: no popover, no notifications.
@@ -226,6 +245,8 @@ final class AppModel {
         }
 
         if selectedCardID.map({ id in !cards.contains { $0.id == id } }) ?? true { selectedCardID = cards.first?.id }
+        // The card went away while we were asking to empty it.
+        if let w = wipe, w.phase == .confirm, !current.contains(w.volumeID) { wipe = nil }
         reloadResumable()
         offerResumeIfMediaReturned(previous: previous)
         checkBothReady()
@@ -317,7 +338,7 @@ final class AppModel {
 
     /// Card scanned and a drive present: pop open, once per card insertion.
     private func checkBothReady() {
-        guard prefs.autoOpen, !isOnboarding, session == nil, let card = activeCard, activeDrive != nil,
+        guard prefs.autoOpen, !isOnboarding, session == nil, wipe == nil, let card = activeCard, activeDrive != nil,
               case .done = scans[card.id] ?? .scanning, !autoOpenedFor.contains(card.id) else { return }
         autoOpenedFor.insert(card.id)
         onBothReady?()
@@ -527,6 +548,54 @@ final class AppModel {
         onIconChange?()
     }
 
+    // MARK: - Emptying without copying
+
+    var canWipe: Bool {
+        session == nil && wipe == nil && !(activeScanResult?.0.files.isEmpty ?? true)
+    }
+
+    func requestWipe() {
+        guard canWipe, let card = activeCard, let (scan, _) = activeScanResult else { return }
+        wipe = WipeRequest(volumeID: card.id, cardURL: card.info.url, cardName: card.card?.name ?? card.info.name,
+                           files: scan.files, photos: scan.photos.count, videos: scan.videos.count, bytes: scan.totalBytes)
+        onIconChange?()
+    }
+
+    func cancelWipe() {
+        guard wipe?.phase != .wiping else { return }
+        wipe = nil
+        onIconChange?()
+    }
+
+    func performWipe() {
+        guard var request = wipe, request.phase == .confirm else { return }
+        request.phase = .wiping
+        wipe = request
+        onIconChange?()
+        let files = request.files, cardURL = request.cardURL
+        let model = self
+        Task.detached(priority: .userInitiated) {
+            let result = CardCleaner.deleteScannedFiles(files, cardRoot: cardURL)
+            let database = CameraDatabase.repair(cardRoot: cardURL)
+            await MainActor.run {
+                let ejected = (try? VolumeMonitor.eject(cardURL)) != nil
+                model.wipe?.phase = .done(deleted: result.deleted, skipped: result.skipped.count, ejected: ejected, database: database)
+                if !model.isPopoverShown() {
+                    model.notifier.post(L("Kaart leeggemaakt", "Card emptied"),
+                                        L("\(Format.files(result.deleted)) verwijderd\(ejected ? " en kaart uitgeworpen" : "").",
+                                          "\(Format.files(result.deleted)) removed\(ejected ? " and card ejected" : "")."))
+                }
+                model.refreshVolumes()
+            }
+        }
+    }
+
+    func closeWipe() {
+        guard wipe?.phase != .wiping else { return }
+        wipe = nil
+        onIconChange?()
+    }
+
     func askClean() { session?.phase = .confirmClean }
     func cancelClean() { session?.phase = .verified }
 
@@ -624,6 +693,13 @@ final class AppModel {
     enum IconState { case idle, ready, busy(Double), done, attention }
 
     var iconState: IconState {
+        if let w = wipe {
+            switch w.phase {
+            case .confirm: return .attention
+            case .wiping: return .busy(0.5)
+            case .done: return .done
+            }
+        }
         if let s = session {
             switch s.phase {
             case .running, .cleaning: return .busy(s.fraction)

@@ -198,3 +198,46 @@ struct MetaRow: View {
         }
     }
 }
+
+/// Destructive confirmation: the button only works after typing the confirm word
+/// ("verwijderen" / "delete").
+struct TypeToConfirm: View {
+    var actionTitle: String
+    var onConfirm: () -> Void
+    var onCancel: () -> Void
+
+    @State private var typed = ""
+    @FocusState private var focused: Bool
+
+    static var word: String { L("verwijderen", "delete") }
+    private var matches: Bool { typed.trimmingCharacters(in: .whitespaces).lowercased() == Self.word }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            (Text(L("Typ ", "Type ")) + Text(Self.word).font(BrandFont.mono(12, .medium)).foregroundColor(Theme.fault)
+                + Text(L(" om te bevestigen.", " to confirm.")))
+                .font(.system(size: 12))
+            TextField(Self.word, text: $typed)
+                .textFieldStyle(.plain)
+                .font(BrandFont.mono(13))
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(matches ? Theme.fault : (focused ? Theme.accent.opacity(0.6) : Theme.line)))
+                .focused($focused)
+                .onSubmit { if matches { onConfirm() } }
+            HStack {
+                Button(L("Annuleer", "Cancel"), action: onCancel)
+                    .buttonStyle(BrandButtonStyle(kind: .secondary))
+                    .keyboardShortcut(.cancelAction)
+                Button(actionTitle, action: onConfirm)
+                    .buttonStyle(BrandButtonStyle(kind: .danger))
+                    .disabled(!matches)
+            }
+        }
+        .onAppear {
+            NSApp.activate(ignoringOtherApps: true)
+            focused = true
+        }
+    }
+}
