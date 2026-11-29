@@ -114,24 +114,28 @@ enum Format {
     }
 
     static func duration(_ seconds: Double?) -> String {
-        guard let s = seconds, s.isFinite, s > 0 else { return "berekenen…" }
-        if s < 60 { return "\(Int(s)) s over" }
-        if s < 3600 { return "\(Int(s / 60)) min over" }
-        return String(format: "%d u %02d min over", Int(s / 3600), Int(s.truncatingRemainder(dividingBy: 3600) / 60))
+        guard let s = seconds, s.isFinite, s > 0 else { return L("berekenen…", "calculating…") }
+        if s < 60 { return L("\(Int(s)) s over", "\(Int(s)) s left") }
+        if s < 3600 { return L("\(Int(s / 60)) min over", "\(Int(s / 60)) min left") }
+        let h = Int(s / 3600), m = Int(s.truncatingRemainder(dividingBy: 3600) / 60)
+        return L(String(format: "%d u %02d min over", h, m), String(format: "%d h %02d min left", h, m))
     }
 
     static func count(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
 
-    static let day: DateFormatter = {
+    static func files(_ n: Int) -> String { count(n, L("bestand", "file"), L("bestanden", "files")) }
+
+    static func day(_ date: Date) -> String {
         let f = DateFormatter()
+        f.locale = Localization.shared.locale
         f.dateStyle = .medium
         f.timeStyle = .none
-        return f
-    }()
+        return f.string(from: date)
+    }
 
     static func dateRange(_ r: ClosedRange<Date>?) -> String? {
         guard let r else { return nil }
-        let a = day.string(from: r.lowerBound), b = day.string(from: r.upperBound)
+        let a = day(r.lowerBound), b = day(r.upperBound)
         return a == b ? a : "\(a) – \(b)"
     }
 }

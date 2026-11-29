@@ -68,7 +68,12 @@ final class CopySession: Identifiable {
 @MainActor
 @Observable
 final class AppModel {
-    var prefs: Preferences { didSet { PreferencesStore.save(prefs) } }
+    var prefs: Preferences {
+        didSet {
+            if oldValue.language != prefs.language { languageChanged() }
+            PreferencesStore.save(prefs)
+        }
+    }
     private(set) var volumes: [MountedVolume] = []
     private(set) var scans: [String: ScanState] = [:]
     var selectedCardID: String?
@@ -77,6 +82,8 @@ final class AppModel {
     var session: CopySession?
     private(set) var resumable: [CopyJob] = []
     var statusMessage: String?
+    /// While the onboarding is open, media is linked there: no popover, no notifications.
+    var isOnboarding = false
 
     @ObservationIgnored let jobs = JobStore(directory: AppPaths.jobs)
     @ObservationIgnored let notifier = Notifier()
@@ -88,9 +95,12 @@ final class AppModel {
     @ObservationIgnored var onBothReady: (() -> Void)?
     @ObservationIgnored var isPopoverShown: () -> Bool = { false }
     @ObservationIgnored var onIconChange: (() -> Void)?
+    /// Opens the onboarding window.
+    @ObservationIgnored var onShowOnboarding: (() -> Void)?
 
     init() {
         prefs = PreferencesStore.load()
+        Localization.shared.language = prefs.language
         selectedDriveID = prefs.lastDriveID
     }
 
@@ -165,9 +175,10 @@ final class AppModel {
         let name = shoot ?? shootName
         let ctx = PathTemplate.Context(
             date: date,
-            shoot: name.trimmingCharacters(in: .whitespaces).isEmpty ? "Shootnaam" : name,
+            shoot: name.trimmingCharacters(in: .whitespaces).isEmpty ? L("Shootnaam", "Shoot name") : name,
             card: activeCard?.card?.name ?? "",
-            camera: scan?.1.primaryModel ?? ""
+            camera: scan?.1.primaryModel ?? "",
+            locale: Localization.shared.locale
         )
         let rendered = prefs.template.relativePath(for: ctx)
         return [drive.baseFolder, rendered].filter { !$0.isEmpty }.joined(separator: "/")
@@ -197,13 +208,19 @@ final class AppModel {
             switch v.recognition {
             case .card: scan(v)
             case .drive(let d):
-                announce(v.id, "SSD \"\(d.name)\" herkend", "\(Format.bytes(v.info.available)) vrij")
+                announce(v.id, L("SSD \"\(d.name)\" herkend", "SSD \"\(d.name)\" recognised"),
+                         L("\(Format.bytes(v.info.available)) vrij", "\(Format.bytes(v.info.available)) free"))
             case .newCard:
-                announce(v.id, "Nieuwe kaart gevonden", "\"\(v.info.name)\" · \(Format.bytes(v.info.capacity)). Open Backer om hem te onthouden.")
+                announce(v.id, L("Nieuwe kaart gevonden", "New card found"),
+                         L("\"\(v.info.name)\" · \(Format.bytes(v.info.capacity)). Open Backer om hem te onthouden.",
+                           "\"\(v.info.name)\" · \(Format.bytes(v.info.capacity)). Open Backer to remember it."))
             case .formattedCard(let c):
-                announce(v.id, "Kaart \"\(c.name)\"?", "Deze kaart lijkt geformatteerd. Open Backer om hem opnieuw te koppelen.")
+                announce(v.id, L("Kaart \"\(c.name)\"?", "Card \"\(c.name)\"?"),
+                         L("Deze kaart lijkt geformatteerd. Open Backer om hem opnieuw te koppelen.",
+                           "This card looks formatted. Open Backer to link it again."))
             case .formattedDrive(let d):
-                announce(v.id, "SSD \"\(d.name)\"?", "Het label ontbreekt. Open Backer om hem opnieuw te koppelen.")
+                announce(v.id, L("SSD \"\(d.name)\"?", "SSD \"\(d.name)\"?"),
+                         L("Het label ontbreekt. Open Backer om hem opnieuw te koppelen.", "Its label is missing. Open Backer to link it again."))
             case .other: break
             }
         }
@@ -248,7 +265,10 @@ final class AppModel {
         guard let job = candidates.first(where: { job in
             cards.contains { $0.card?.id == job.cardID } && drives.contains { $0.drive?.id == job.driveID }
         }) else { return }
-        notifier.post("Kaart en SSD zijn terug", "Klik om \"\(job.shoot)\" te hervatten bij \(job.verifiedCount + job.entries.filter { $0.status == .copied }.count) / \(job.totalFiles).",
+        let done = job.verifiedCount + job.entries.filter { $0.status == .copied }.count
+        notifier.post(L("Kaart en SSD zijn terug", "Card and SSD are back"),
+                      L("Klik om \"\(job.shoot)\" te hervatten bij \(done) / \(job.totalFiles).",
+                        "Click to resume \"\(job.shoot)\" at \(done) / \(job.totalFiles)."),
                       id: "resume-\(job.id)")
         if session == nil, let card = cards.first(where: { $0.card?.id == job.cardID }) { autoOpenedFor.insert(card.id) }
         onBothReady?()
@@ -273,10 +293,11 @@ final class AppModel {
                 guard self.volumes.contains(where: { $0.id == id }) else { return }
                 self.scans[id] = state
                 if case .done(let r, let cam) = state {
-                    var parts = [Format.count(r.photos.count, "foto", "foto's"), Format.count(r.videos.count, "video", "video's"), Format.bytes(r.totalBytes)]
-                    if r.isEmpty { parts = ["Geen foto's of video's gevonden"] }
+                    var parts = [Format.count(r.photos.count, L("foto", "photo"), L("foto's", "photos")),
+                                 Format.count(r.videos.count, "video", L("video's", "videos")), Format.bytes(r.totalBytes)]
+                    if r.isEmpty { parts = [L("Geen foto's of video's gevonden", "No photos or videos found")] }
                     if let c = cam.cameras.first { parts.append(c) }
-                    self.announce(id, "Kaart \"\(card.name)\" herkend", parts.joined(separator: " · "))
+                    self.announce(id, L("Kaart \"\(card.name)\" herkend", "Card \"\(card.name)\" recognised"), parts.joined(separator: " · "))
                 }
                 self.checkBothReady()
             }
@@ -289,13 +310,14 @@ final class AppModel {
 
     private func announce(_ volumeID: String, _ title: String, _ body: String) {
         guard !announced.contains(volumeID) else { return }
+        if isOnboarding { announced.insert(volumeID); return }
         announced.insert(volumeID)
         notifier.post(title, body, id: "volume-\(volumeID)")
     }
 
     /// Card scanned and a drive present: pop open, once per card insertion.
     private func checkBothReady() {
-        guard prefs.autoOpen, session == nil, let card = activeCard, activeDrive != nil,
+        guard prefs.autoOpen, !isOnboarding, session == nil, let card = activeCard, activeDrive != nil,
               case .done = scans[card.id] ?? .scanning, !autoOpenedFor.contains(card.id) else { return }
         autoOpenedFor.insert(card.id)
         onBothReady?()
@@ -311,10 +333,15 @@ final class AppModel {
             prefs.cards.append(card)
             statusMessage = nil
         } catch {
-            statusMessage = "Kon geen label op de kaart schrijven. Staat het schuifje op 'lock'?"
+            statusMessage = Self.lockedCardMessage
         }
         announced.remove(volume.id)
         refreshVolumes()
+    }
+
+    static var lockedCardMessage: String {
+        L("Kon geen label op de kaart schrijven. Staat het schuifje op 'lock'?",
+          "Couldn't write a label to the card. Is its lock switch on?")
     }
 
     /// The card was formatted: put a new label on it with the same identity.
@@ -323,7 +350,7 @@ final class AppModel {
             try MediaLabel(kind: .card, id: card.id, capacity: volume.info.capacity).write(to: volume.info.url, key: LabelKey.key)
             statusMessage = nil
         } catch {
-            statusMessage = "Kon geen label op de kaart schrijven. Staat het schuifje op 'lock'?"
+            statusMessage = Self.lockedCardMessage
         }
         announced.remove(volume.id)
         refreshVolumes()
@@ -338,7 +365,7 @@ final class AppModel {
     func rememberDrive(folder: URL, name: String) throws {
         guard let volumeURL = try folder.resourceValues(forKeys: [.volumeURLKey]).volume,
               let info = VolumeInfo.load(volumeURL) else {
-            throw NSError(domain: "Backer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Kies een map op een externe schijf."])
+            throw NSError(domain: "Backer", code: 1, userInfo: [NSLocalizedDescriptionKey: L("Kies een map op een externe schijf.", "Choose a folder on an external drive.")])
         }
         var drive = prefs.drives.first { MediaLabel.capacityMatches($0.capacity, info.capacity) && $0.lastVolumeName == info.name }
             ?? KnownDrive(name: name.isEmpty ? info.name : name, capacity: info.capacity, lastVolumeName: info.name)
@@ -359,7 +386,7 @@ final class AppModel {
             selectedDriveID = drive.id
             statusMessage = nil
         } catch {
-            statusMessage = "Kon geen label op de SSD schrijven: \(error.localizedDescription)"
+            statusMessage = L("Kon geen label op de SSD schrijven: ", "Couldn't write a label to the SSD: ") + error.localizedDescription
         }
         refreshVolumes()
     }
@@ -450,13 +477,20 @@ final class AppModel {
         switch session.phase {
         case .verified:
             if !shown {
-                notifier.post("Alles geverifieerd ✓", "\"\(job.shoot)\": \(job.totalFiles) bestanden, \(Format.bytes(job.totalBytes)). De kaart kan worden opgeruimd.", sound: true)
+                notifier.post(L("Alles geverifieerd ✓", "Everything verified ✓"),
+                              L("\"\(job.shoot)\": \(Format.files(job.totalFiles)), \(Format.bytes(job.totalBytes)). De kaart kan worden opgeruimd.",
+                                "\"\(job.shoot)\": \(Format.files(job.totalFiles)), \(Format.bytes(job.totalBytes)). The card can be cleaned up."),
+                              sound: true)
             }
         case .issues:
-            notifier.post("\(Format.count(job.problems.count, "bestand", "bestanden")) niet in orde",
-                          "\"\(job.shoot)\": de kaart wordt niet leeggemaakt. Open Backer voor details.", sound: true)
+            notifier.post(L("\(Format.files(job.problems.count)) niet in orde", "\(Format.files(job.problems.count)) not OK"),
+                          L("\"\(job.shoot)\": de kaart wordt niet leeggemaakt. Open Backer voor details.",
+                            "\"\(job.shoot)\": the card won't be cleaned. Open Backer for details."), sound: true)
         case .interrupted:
-            notifier.post("Kopie onderbroken", "\"\(job.shoot)\" bij \(job.verifiedCount + job.entries.filter { $0.status == .copied }.count) / \(job.totalFiles). Sluit kaart en SSD opnieuw aan om verder te gaan.", sound: true)
+            let done = job.verifiedCount + job.entries.filter { $0.status == .copied }.count
+            notifier.post(L("Kopie onderbroken", "Copy interrupted"),
+                          L("\"\(job.shoot)\" bij \(done) / \(job.totalFiles). Sluit kaart en SSD opnieuw aan om verder te gaan.",
+                            "\"\(job.shoot)\" at \(done) / \(job.totalFiles). Reconnect the card and SSD to continue."), sound: true)
         default: break
         }
     }
@@ -513,7 +547,9 @@ final class AppModel {
                 s.job = done
                 s.phase = .cleaned(deleted: result.deleted, skipped: result.skipped.count, ejected: ejected, database: database)
                 if !model.isPopoverShown() {
-                    model.notifier.post("Kaart opgeruimd", "\(result.deleted) bestanden verwijderd\(ejected ? " en kaart uitgeworpen" : ""). Back to shooting.")
+                    model.notifier.post(L("Kaart opgeruimd", "Card cleaned up"),
+                                        L("\(Format.files(result.deleted)) verwijderd\(ejected ? " en kaart uitgeworpen" : ""). Back to shooting.",
+                                          "\(Format.files(result.deleted)) removed\(ejected ? " and card ejected" : ""). Back to shooting."))
                 }
                 model.refreshVolumes()
             }
@@ -526,7 +562,7 @@ final class AppModel {
             try VolumeMonitor.eject(url)
             if session?.engine == nil { session = nil }
         } catch {
-            statusMessage = "Uitwerpen lukte niet: \(error.localizedDescription)"
+            statusMessage = L("Uitwerpen lukte niet: ", "Couldn't eject: ") + error.localizedDescription
         }
         refreshVolumes()
     }
@@ -539,6 +575,48 @@ final class AppModel {
     private func reloadResumable() {
         let activeID = session?.job.id
         resumable = jobs.resumable().filter { $0.id != activeID }
+    }
+
+    // MARK: - Language
+
+    /// Switches the UI language and renames the photo/video folders along if they're still the defaults.
+    private func languageChanged() {
+        Localization.shared.language = prefs.language
+        let defaults: Set<String> = ["Foto's", "Photos", "Video's", "Videos"]
+        if defaults.contains(prefs.layout.photoFolderName) { prefs.layout.photoFolderName = L("Foto's", "Photos") }
+        if defaults.contains(prefs.layout.videoFolderName) { prefs.layout.videoFolderName = L("Video's", "Videos") }
+    }
+
+    // MARK: - Onboarding
+
+    /// Starts the onboarding again. From scratch forgets every card, SSD, setting and copy
+    /// history, and removes labels from media that's connected right now.
+    func restartOnboarding(fromScratch: Bool) {
+        if fromScratch {
+            guard session?.engine == nil else { return }
+            for v in volumes where v.card != nil || v.drive != nil { MediaLabel.remove(from: v.info.url) }
+            for job in jobs.all() { jobs.delete(job.id) }
+            var fresh = Preferences()
+            fresh.didFirstLaunch = true
+            fresh.language = prefs.language
+            prefs = fresh
+            session = nil
+            shootName = ""
+            selectedDriveID = nil
+            statusMessage = nil
+            notifier.isEnabled = prefs.notifications
+            refreshVolumes()
+        }
+        prefs.onboardingDone = false
+        onShowOnboarding?()
+    }
+
+    func finishOnboarding() {
+        prefs.onboardingDone = true
+        isOnboarding = false
+        // Don't pop open for media that was linked during onboarding.
+        for card in cards { autoOpenedFor.insert(card.id) }
+        refreshVolumes()
     }
 
     // MARK: - Menu bar icon state

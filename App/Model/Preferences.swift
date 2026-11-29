@@ -29,7 +29,9 @@ struct KnownDrive: Codable, Identifiable, Hashable {
 enum DateSource: String, Codable, CaseIterable, Identifiable {
     case capture, today
     var id: String { rawValue }
-    var label: String { self == .capture ? "Opnamedatum (eerste foto)" : "Datum van kopiëren" }
+    var label: String {
+        self == .capture ? L("Opnamedatum (eerste foto)", "Capture date (first photo)") : L("Datum van kopiëren", "Date of copying")
+    }
 }
 
 struct Preferences: Codable {
@@ -44,6 +46,8 @@ struct Preferences: Codable {
     var lastDriveID: UUID?
     var recentShootNames: [String] = []
     var didFirstLaunch = false
+    var onboardingDone = false
+    var language: AppLanguage = .system
 
     init() {}
 
@@ -62,6 +66,9 @@ struct Preferences: Codable {
         lastDriveID = try? c.decode(UUID.self, forKey: .lastDriveID)
         recentShootNames = (try? c.decode([String].self, forKey: .recentShootNames)) ?? []
         didFirstLaunch = (try? c.decode(Bool.self, forKey: .didFirstLaunch)) ?? false
+        onboardingDone = (try? c.decode(Bool.self, forKey: .onboardingDone)) ?? false
+        // Settings from before the language choice existed were made in Dutch: keep it that way.
+        language = (try? c.decode(AppLanguage.self, forKey: .language)) ?? (didFirstLaunch ? .nl : .system)
     }
 }
 

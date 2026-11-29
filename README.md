@@ -120,10 +120,18 @@ You can turn that off in Settings → Algemeen.
 
 ### First run
 
-1. Open **Settings** (gear icon in the popover, or right-click the menu bar icon).
-2. Under **Media → SSD's**, click **SSD toevoegen…** and choose the folder on your SSD where shoots go.
-3. Insert a card. Backer asks whether to remember it; give it a name (e.g. `A7IV-01`).
-4. Optionally set per card where photos and videos live, and tune the folder template under **Structuur**.
+Backer opens with a short onboarding: pick a language, see how it works, link your SSD and
+cards, and choose a folder structure. Media you link there is recognised from then on.
+
+You can run the onboarding again any time from **Settings → General → Restart…**, either
+keeping your linked cards, SSDs and settings, or starting from scratch. Starting from scratch
+never touches the photos already on your SSD.
+
+### Language
+
+Backer speaks Dutch and English. Choose **System**, **Nederlands** or **English** in the
+onboarding or under **Settings → General**; the switch is instant. Month names in folder names
+and the default `Photos`/`Videos` folder names follow the language.
 
 ### Other commands
 

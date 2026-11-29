@@ -38,6 +38,15 @@ public struct CopyJob: Codable, Identifiable, Sendable {
         public var isProblem: Bool { self == .mismatch || self == .failed || self == .sourceMissing }
     }
 
+    /// Why a file isn't verified, independent of UI language.
+    public enum Problem: Codable, Hashable, Sendable {
+        case sizeMismatch(actual: Int64, expected: Int64)
+        case checksumMismatch
+        case sourceMissing
+        case readBackFailed(String)
+        case ioError(String)
+    }
+
     public struct Entry: Codable, Identifiable, Hashable, Sendable {
         public var id: Int
         /// Relative to the card root.
@@ -49,7 +58,9 @@ public struct CopyJob: Codable, Identifiable, Sendable {
         public var status: EntryStatus = .pending
         public var sourceHash: String?
         public var destinationHash: String?
+        /// Raw detail (system error text). Use `problem` to describe the issue.
         public var message: String?
+        public var problem: Problem?
         /// True if the file already existed on the drive with identical contents.
         public var wasAlreadyPresent: Bool = false
 

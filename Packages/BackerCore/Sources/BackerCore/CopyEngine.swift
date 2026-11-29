@@ -81,6 +81,7 @@ public final class CopyEngine: @unchecked Sendable {
         for i in job.entries.indices where job.entries[i].status == .failed || job.entries[i].status == .sourceMissing {
             job.entries[i].status = job.entries[i].sourceHash == nil ? .pending : .copied
             job.entries[i].message = nil
+            job.entries[i].problem = nil
         }
         store?.save(job)
 
@@ -122,6 +123,7 @@ public final class CopyEngine: @unchecked Sendable {
                     try ensureVolumesPresentAfterError()
                     job.entries[i].status = .failed
                     job.entries[i].message = describe(error)
+                    job.entries[i].problem = .ioError(describe(error))
                     meter.add(Double(job.entries[i].size) * 2)
                 }
                 checkpoint()
@@ -148,16 +150,17 @@ public final class CopyEngine: @unchecked Sendable {
                         job.entries[i].status = .verified
                     } else {
                         job.entries[i].status = .mismatch
-                        job.entries[i].message = size != entry.size
-                            ? "Grootte wijkt af (\(size) i.p.v. \(entry.size) bytes)"
-                            : "Checksum wijkt af"
+                        job.entries[i].problem = size != entry.size
+                            ? .sizeMismatch(actual: size, expected: entry.size)
+                            : .checksumMismatch
                     }
                 } catch is Cancelled {
                     throw Cancelled()
                 } catch {
                     try ensureVolumesPresentAfterError()
                     job.entries[i].status = .failed
-                    job.entries[i].message = "Teruglezen mislukt: \(describe(error))"
+                    job.entries[i].message = describe(error)
+                    job.entries[i].problem = .readBackFailed(describe(error))
                 }
                 checkpoint()
             }
@@ -181,7 +184,7 @@ public final class CopyEngine: @unchecked Sendable {
         let src = sourceRoot.appendingPathComponent(entry.source)
         guard FileManager.default.fileExists(atPath: src.path) else {
             job.entries[i].status = .sourceMissing
-            job.entries[i].message = "Bestand staat niet meer op de kaart"
+            job.entries[i].problem = .sourceMissing
             return
         }
 

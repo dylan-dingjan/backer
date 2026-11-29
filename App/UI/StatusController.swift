@@ -125,10 +125,10 @@ final class StatusController: NSObject, NSPopoverDelegate {
 
     private func showMenu() {
         let menu = NSMenu()
-        menu.addItem(withTitle: "Open Backer", action: #selector(openFromMenu), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Instellingen…", action: #selector(settingsFromMenu), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: L("Open Backer", "Open Backer"), action: #selector(openFromMenu), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Instellingen…", "Settings…"), action: #selector(settingsFromMenu), keyEquivalent: ",").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Stop Backer", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: L("Stop Backer", "Quit Backer"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
         statusItem.menu = nil

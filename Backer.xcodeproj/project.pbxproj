@@ -19,6 +19,8 @@
 		829F8E1D7CAEA32A54031C94 /* Volumes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CD172B560934DC524D89FBD /* Volumes.swift */; };
 		8772C89E3FC6598B347E51D0 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8304E75D43118522D52FBD5 /* Theme.swift */; };
 		B5760E4F5E34D262746EA53E /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFAAE0766E62395C01797EC7 /* AppModel.swift */; };
+		B64ED6778ADEB86A4D07CF80 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DC9815B677A0F11B568B8D4 /* OnboardingView.swift */; };
+		D81498020DB39DD740A90E87 /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2D3662A1DDD77D87B647418 /* Localization.swift */; };
 		EE63939C9263993C61686BAC /* StatusController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4874CBFAF8C5588062BB3F7C /* StatusController.swift */; };
 		F19BD6E5C7956C5DE9B13A61 /* PopoverRoot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EF634DE2FA250B00C116C1B /* PopoverRoot.swift */; };
 /* End PBXBuildFile section */
@@ -26,6 +28,7 @@
 /* Begin PBXFileReference section */
 		05EC88919331373BBF283647 /* Preferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preferences.swift; sourceTree = "<group>"; };
 		2AFF85842733EA6AFB81DEDD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		2DC9815B677A0F11B568B8D4 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		3003BA6F5F4096ADD9E8A76A /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fonts; path = App/Resources/Fonts; sourceTree = SOURCE_ROOT; };
 		3773BA5FADFE52BC9E8A4B2B /* Backer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Backer.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3EF634DE2FA250B00C116C1B /* PopoverRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverRoot.swift; sourceTree = "<group>"; };
@@ -33,6 +36,7 @@
 		4CD172B560934DC524D89FBD /* Volumes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Volumes.swift; sourceTree = "<group>"; };
 		87208B19F231E864FF99FABC /* SessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionView.swift; sourceTree = "<group>"; };
 		94AFB873BAC198A6C70E16FE /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A2D3662A1DDD77D87B647418 /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
 		A2E458C5320F1F0371391566 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		C160EEE7209E6110E50C704E /* Services.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services.swift; sourceTree = "<group>"; };
 		C8304E75D43118522D52FBD5 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
@@ -54,6 +58,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		001BB47C8E00FD1C009F7D53 /* Onboarding */ = {
+			isa = PBXGroup;
+			children = (
+				2DC9815B677A0F11B568B8D4 /* OnboardingView.swift */,
+			);
+			path = Onboarding;
+			sourceTree = "<group>";
+		};
 		0C1567E3CB785DA038F67D64 /* Model */ = {
 			isa = PBXGroup;
 			children = (
@@ -114,6 +126,7 @@
 		8D331A18A7C171392D31D240 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				A2D3662A1DDD77D87B647418 /* Localization.swift */,
 				C160EEE7209E6110E50C704E /* Services.swift */,
 				4CD172B560934DC524D89FBD /* Volumes.swift */,
 			);
@@ -134,6 +147,7 @@
 				FCAE961B746EB4D31CC9C1C9 /* MenuBarIcon.swift */,
 				4874CBFAF8C5588062BB3F7C /* StatusController.swift */,
 				C8304E75D43118522D52FBD5 /* Theme.swift */,
+				001BB47C8E00FD1C009F7D53 /* Onboarding */,
 				691C4B13924E153F620AB482 /* Popover */,
 				DB1DD454D39388D4606CF19D /* Settings */,
 			);
@@ -226,7 +240,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				B5760E4F5E34D262746EA53E /* AppModel.swift in Sources */,
+				D81498020DB39DD740A90E87 /* Localization.swift in Sources */,
 				2121FFCDFF5E75955188542C /* MenuBarIcon.swift in Sources */,
+				B64ED6778ADEB86A4D07CF80 /* OnboardingView.swift in Sources */,
 				F19BD6E5C7956C5DE9B13A61 /* PopoverRoot.swift in Sources */,
 				0C7B2B0198DA9947836FE710 /* Preferences.swift in Sources */,
 				08DDB54C58B2AE52046EA33F /* Services.swift in Sources */,
